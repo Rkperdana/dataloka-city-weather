@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install 'Pillow==12.0.0'
       - run: python check_cutover.py
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Verify city weather WordPress access without writing')
         env:
           DATALOKA_WP_USERNAME: ${{ secrets.DATALOKA_WP_USERNAME }}
           DATALOKA_WP_APP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
