@@ -1,0 +1,35 @@
+name: City Weather Preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'forecast_preview.py'
+      - 'check_preview.py'
+      - '.github/workflows/preview.yml'
+  workflow_dispatch:
+    inputs:
+      city:
+        description: Uji satu kota dari API resmi
+        type: choice
+        default: Jakarta
+        options: [Jakarta, Denpasar, Sorong]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python check_preview.py
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          CITY: ${{ inputs.city }}
+        run: python forecast_preview.py --city "$CITY"
