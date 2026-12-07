@@ -1,0 +1,60 @@
+name: Dataloka | City Weather
+on:
+  schedule:
+    - cron: '30 21 * * *'
+    - cron: '45 22 * * *'
+    - cron: '0 3,7,11 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [missing, update]
+        default: missing
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/city-weather.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: city-weather-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || github.event.head_commit.message == 'Activate public city weather schedule and reconcile missing cities')
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow==12.0.0'
+      - run: python check_cutover.py
+      - name: Verify credentials and reconcile city forecasts
+        env:
+          DATALOKA_WP_USERNAME: ${{ secrets.DATALOKA_WP_USERNAME }}
+          DATALOKA_WP_APP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
+          SHARD: ${{ matrix.shard }}
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          mode=missing
+          case "$EVENT" in
+            schedule) if [ "$CRON" != '45 22 * * *' ]; then mode=update; fi ;;
+            workflow_dispatch) mode="${INPUT_MODE:-missing}" ;;
+          esac
+          python -m weather_jakarta.batch --verify-access
+          python -m weather_jakarta.batch --shard "$SHARD" --mode "$mode"
