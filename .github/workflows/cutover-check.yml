@@ -1,0 +1,29 @@
+name: City Weather Cutover Check
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'weather_jakarta/**'
+      - 'check_cutover.py'
+      - '.github/workflows/cutover-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow==12.0.0'
+      - run: python check_cutover.py
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          DATALOKA_WP_USERNAME: ${{ secrets.DATALOKA_WP_USERNAME }}
+          DATALOKA_WP_APP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
+        run: python -m weather_jakarta.batch --verify-access
