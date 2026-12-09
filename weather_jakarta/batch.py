@@ -30,9 +30,8 @@ def run(shard, mode):
     for city in targets(shard):
         try:
             now = datetime.now(engine.city_tz(city))
-            slug = "prakiraan-cuaca-" + city.casefold().replace(" ", "-") + "-" + now.date().isoformat()
             if mode == "missing":
-                found = wp.find_slug(slug)
+                slug, found = engine.find_forecast(wp, city, now.date())
                 if len(found) > 1:
                     raise RuntimeError("Duplicate exact WordPress slug")
                 if found and found[0].get("status") == "publish":
