@@ -283,6 +283,23 @@ def area_narrative(a,i):
         result+=f" Pada {timing(hours)}, kondisi cuaca diprakirakan {label}."
     return result
 
+def forecast_slug(city_name,day,*,legacy=False):
+    city=city_name.casefold().replace(" ","-")
+    suffix="-hari-ini" if not legacy and day.isoformat()>=TITLE_FORMAT_START else ""
+    return f"prakiraan-cuaca-{city}{suffix}-{day.isoformat()}"
+
+def find_forecast(wp,city_name,day):
+    slug=forecast_slug(city_name,day)
+    found=wp.find_slug(slug)
+    if found:
+        return slug,found
+    legacy=forecast_slug(city_name,day,legacy=True)
+    if legacy!=slug:
+        found=wp.find_slug(legacy)
+        if found:
+            return legacy,found
+    return slug,[]
+
 def build(data,now,city_name="Jakarta"):
     if city_name not in CITY_AREAS: raise ValueError("Unsupported city")
     if len(data)!=5: raise ValueError("All five sample areas required")
@@ -293,7 +310,7 @@ def build(data,now,city_name="Jakarta"):
         labels={village_label(a).lower() for a in data}
         locality=next(iter(labels)) if len(labels)==1 else "desa dan kelurahan"
     day=now.date()
-    slug=f"prakiraan-cuaca-{city_name.casefold().replace(' ','-')}-{day.isoformat()}"
+    slug=forecast_slug(city_name,day)
     all_slots=[s for a in data for s in a["slots"]]
     ts=[s["t"] for s in all_slots]; hs=[s["hu"] for s in all_slots]; ws=[s["ws"] for s in all_slots]
     theme=forecast_theme(data)
@@ -309,6 +326,8 @@ def build(data,now,city_name="Jakarta"):
     date_short=f"{day.day} {MONTHS[day.month-1]} {day.year}"
     title=f"BMKG: Prakiraan Cuaca {city_name} Hari Ini, {date_short}, {headline}"
     seo_title=f"BMKG: Prakiraan Cuaca {city_name} {date_short}"
+    if day.isoformat()>=TITLE_FORMAT_START:
+        title=seo_title=f"Prakiraan Cuaca {city_name} Hari Ini, {date_short}"
     lead=f"Badan Meteorologi, Klimatologi, dan Geofisika (BMKG) merilis prakiraan cuaca {city_name} pada {date_text(day)}."
     timing="pukul "+natural_join(f"{h:02d}.00" for h in hours)+" "+zone if len(hours)<=3 else when
     main_phrase="Hujan disertai petir berpotensi terjadi" if theme=="petir" else f"{label} diprakirakan terjadi"
@@ -450,6 +469,7 @@ def save(wp,article,jpg):
     return {"result":"draft-updated" if found else "draft-created","id":confirmed["id"],"slug":slug,"yoast_verified":all((confirmed.get("meta") or {}).get(k)==v for k,v in article["meta"].items()),"featured_image_verified":bool(confirmed.get("featured_media"))}
 
 LIVE_START="2026-11-29"
+TITLE_FORMAT_START="2026-12-10"
 LIVE_META_KEYS=("_yoast_wpseo_focuskw","_yoast_wpseo_title","_yoast_wpseo_metadesc")
 
 def canonical_html(raw):
@@ -541,11 +561,13 @@ def verify_live(post,payload,allowed_status):
 def save_live(wp,article,jpg,now):
     slug=article["slug"]
     city_name=article.get("city","Jakarta")
-    today=now.astimezone(city_tz(city_name)).date().isoformat()
-    if today<LIVE_START or city_name not in CITY_AREAS or slug!="prakiraan-cuaca-"+city_name.casefold().replace(" ","-")+"-"+today:
+    today=now.astimezone(city_tz(city_name)).date()
+    if today.isoformat()<LIVE_START or city_name not in CITY_AREAS or slug!=forecast_slug(city_name,today):
         raise ValueError("Automatic publication not authorized for this date or city")
-    found=wp.find_slug(slug)
+    existing_slug,found=find_forecast(wp,city_name,today)
     if len(found)>1: raise ValueError("Duplicate slug")
+    if existing_slug!=slug:
+        return {"result":"skip-existing-legacy-slug","id":found[0]["id"],"slug":existing_slug}
     old=None
     if found:
         old=wp.get_post(found[0]["id"])
