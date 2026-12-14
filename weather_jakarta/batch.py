@@ -4,14 +4,17 @@ import os
 import sys
 from weather_jakarta import engine
 
-PRIORITY = ("Jakarta", "Bandung", "Surabaya", "Semarang", "Medan", "Makassar")
+# Limit scheduled publishing without removing any supported city or changing URLs.
+PRODUCTION_CITIES = (
+    "Jakarta", "Bekasi", "Depok", "Tangerang", "Bogor", "Bandung",
+    "Cirebon", "Semarang", "Surakarta", "Yogyakarta", "Surabaya", "Malang",
+)
 
 def wp_client():
     return engine.WPClient(os.environ["DATALOKA_WP_USERNAME"], os.environ["DATALOKA_WP_APP_PASSWORD"])
 
 def targets(shard):
-    cities = list(dict.fromkeys([*PRIORITY, *engine.CITY_AREAS]))
-    return cities[shard::4]
+    return list(PRODUCTION_CITIES[shard::4])
 
 def check_access():
     wp = wp_client()
