@@ -6,8 +6,8 @@ from weather_jakarta import engine
 
 # Limit scheduled publishing without removing any supported city or changing URLs.
 PRODUCTION_CITIES = (
-    "Jakarta", "Bekasi", "Depok", "Tangerang", "Bogor", "Bandung",
-    "Cirebon", "Semarang", "Surakarta", "Yogyakarta", "Surabaya", "Malang",
+    "Bandung", "Makassar", "Semarang", "Tangerang", "Palembang", "Medan",
+    "Bekasi", "Pekanbaru", "Denpasar", "Surakarta", "Bandar Lampung", "Tangerang Selatan",
 )
 
 def wp_client():

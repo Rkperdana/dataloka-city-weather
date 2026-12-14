@@ -300,6 +300,40 @@ def find_forecast(wp,city_name,day):
             return legacy,found
     return slug,[]
 
+def outdoor_planning_summary(data, now, zone):
+    """Compare mutually available, upcoming BMKG slots in five sample areas."""
+    maps = [{s["hour"]: s for s in area["slots"]
+             if now.replace(hour=s["hour"], minute=0, second=0, microsecond=0) >= now}
+            for area in data]
+    hours = sorted(set.intersection(*(set(m) for m in maps))) if len(maps) == 5 else []
+    if not hours:
+        return ""
+    def wet(hour):
+        return [a["village"] for a, slots in zip(data, maps)
+                if weather_kind(slots[hour]["desc"]) in {"hujan", "petir"}]
+    def stamp(hour):
+        return f"{hour:02d}.00 {zone}"
+    by_hour = {hour: wet(hour) for hour in hours}
+    peak = max(hours, key=lambda hour: len(by_hour[hour]))
+    names = by_hour[peak]
+    heading = "<h2>Jam yang Perlu Diperhatikan untuk Aktivitas Luar</h2>"
+    if not names:
+        message = (f"Pada {len(hours)} jam prakiraan berikutnya yang tersedia untuk kelima lokasi sampel, "
+                   "BMKG tidak mencantumkan hujan atau petir. Ini bukan jaminan kondisi kering di seluruh kota.")
+    else:
+        message = (f"Di antara jam prakiraan berikutnya yang bisa dibandingkan, pukul {stamp(peak)} "
+                   f"termasuk waktu dengan cakupan hujan atau petir terluas: {len(names)} dari 5 lokasi sampel "
+                   f"({natural_join(names)}).")
+        dry = [h for h in hours if not by_hour[h]]
+        if dry:
+            shown = ", ".join(f"{h:02d}.00" for h in dry[:3])
+            message += (f" Sebagai pembanding, pada pukul {shown} {zone} BMKG tidak mencantumkan "
+                        "hujan atau petir di kelima lokasi sampel.")
+        else:
+            message += " Tidak ada jam pembanding tanpa hujan atau petir di seluruh lokasi sampel."
+    return heading + f"<p>{escape(message)}</p>"
+
+
 def build(data,now,city_name="Jakarta"):
     if city_name not in CITY_AREAS: raise ValueError("Unsupported city")
     if len(data)!=5: raise ValueError("All five sample areas required")
@@ -333,6 +367,9 @@ def build(data,now,city_name="Jakarta"):
     main_phrase="Hujan disertai petir berpotensi terjadi" if theme=="petir" else f"{label} diprakirakan terjadi"
     lead+=f" {main_phrase}"+(f" pada {timing}" if timing else "")+f" di {locations}." if theme!="lainnya" else f" Berikut rincian prakiraan cuaca di lima {locality} sampel."
     parts=[f"<p><strong>Dataloka.id</strong> - {escape(lead)}</p>"]
+    planning = outdoor_planning_summary(data, now, zone)
+    if planning:
+        parts.append(planning)
     # Describe simultaneous secondary conditions and the final common forecast, only when supported.
     other=[(a,s) for a in data for s in a["slots"] if s["hour"] in hours and weather_kind(s["desc"])!=theme]
     secondary=[]
