@@ -6,12 +6,13 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.event.head_commit.message == 'Run one read-only WordPress diagnostic'
+    if: github.event.head_commit.message == 'Retest configured WordPress User-Agent read only'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Check WordPress identity without publishing
         env:
+          BOT_UA: ${{ secrets.CF_BOT_UA }}
           WP_USER: ${{ secrets.DATALOKA_WP_USERNAME }}
           WP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
         run: |
@@ -26,12 +27,16 @@ jobs:
               def redirect_request(self, req, fp, code, msg, headers, url):
                   return None
           basic = base64.b64encode((u + ":" + p).encode()).decode()
+          ua = os.getenv("BOT_UA", "").strip()
+          if not ua:
+              raise SystemExit("CF_BOT_UA is missing; no request sent.")
+          print("configured_user_agent=true")
           req = Request(
               "https://dataloka.id/wp-json/wp/v2/users/me?context=edit&_fields=id%2Ccapabilities",
               method="GET",
               headers={"Authorization": "Basic " + basic, "Accept": "application/json",
                        "Content-Type": "application/json; charset=utf-8",
-                       "User-Agent": "DatalokaEditorialPublisher/1.0"},
+                       "User-Agent": ua},
           )
           try:
               with build_opener(NoRedirect).open(req, timeout=20) as response:
