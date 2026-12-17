@@ -1,0 +1,37 @@
+name: Test | User-Agent wiring offline
+on:
+  push:
+    branches: [config/wordpress-user-agent]
+    paths: ['.github/workflows/test-wordpress-user-agent.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.head_commit.message == 'Test User-Agent wiring without network'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify request locally, do not contact WordPress
+        env:
+          BOT_UA: ${{ secrets.CF_BOT_UA }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from unittest.mock import patch
+          from weather_jakarta.wp_client import WPClient
+          expected = os.environ.get("BOT_UA", "")
+          if not expected:
+              raise SystemExit("Actions secret missing.")
+          with patch("urllib.request.urlopen") as mocked:
+              mocked.return_value.__enter__.return_value.read.return_value = b'{}'
+              WPClient("test-user", "test-password").call("GET", "users/me")
+              request = mocked.call_args.args[0]
+              if request.get_header("User-agent") != expected:
+                  raise SystemExit("User-Agent does not match.")
+              if request.full_url != "https://dataloka.id/wp-json/wp/v2/users/me":
+                  raise SystemExit("Unexpected WordPress route.")
+          print("PASS: Actions secret supplied; outgoing request verified locally; no network call.")
+          PY
