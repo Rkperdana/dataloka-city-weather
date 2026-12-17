@@ -43,6 +43,7 @@ jobs:
       - run: python check_cutover.py
       - name: Verify credentials and reconcile city forecasts
         env:
+          BOT_UA: ${{ secrets.CF_BOT_UA }}
           DATALOKA_WP_USERNAME: ${{ secrets.DATALOKA_WP_USERNAME }}
           DATALOKA_WP_APP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
           SHARD: ${{ matrix.shard }}
