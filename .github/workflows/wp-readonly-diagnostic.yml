@@ -1,4 +1,4 @@
-name: Diagnostic | WordPress read only
+name: Diagnostic | WordPress draft POST
 on:
   push:
     branches: [diagnosis/wp-readonly-20261217]
@@ -6,11 +6,11 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.event.head_commit.message == 'Retest configured WordPress User-Agent read only'
+    if: github.event.head_commit.message == 'Test one WordPress draft POST'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check WordPress identity without publishing
+      - name: Create one private draft, never publish
         env:
           BOT_UA: ${{ secrets.CF_BOT_UA }}
           WP_USER: ${{ secrets.DATALOKA_WP_USERNAME }}
@@ -32,8 +32,9 @@ jobs:
               raise SystemExit("CF_BOT_UA is missing; no request sent.")
           print("configured_user_agent=true")
           req = Request(
-              "https://dataloka.id/wp-json/wp/v2/users/me?context=edit&_fields=id%2Ccapabilities",
-              method="GET",
+              "https://dataloka.id/wp-json/wp/v2/posts?_fields=id%2Cstatus",
+              method="POST",
+              data=json.dumps({"title":"[UJI OTOMASI] GitHub Actions – 17 Desember 2026", "slug":"uji-otomasi-github-2026-12-17-1457", "status":"draft", "content":"Draf pengujian koneksi GitHub Actions. Jangan diterbitkan."}).encode("utf-8"),
               headers={"Authorization": "Basic " + basic, "Accept": "application/json",
                        "Content-Type": "application/json; charset=utf-8",
                        "User-Agent": ua},
@@ -42,8 +43,10 @@ jobs:
               with build_opener(NoRedirect).open(req, timeout=20) as response:
                   record = json.loads(response.read(32768))
                   print("http=" + str(response.status))
-                  print("identified=" + str(isinstance(record.get("id"), int)).lower())
-                  print("can_publish=" + str(record.get("capabilities", {}).get("publish_posts") is True).lower())
+                  if isinstance(record.get("id"), int) and record.get("status") == "draft":
+                      print(f"saved_draft_id={record['id']}")
+                  else:
+                      print("draft_not_verified=true")
           except HTTPError as e:
               print("http=" + str(e.code))
               for h in ("CF-Ray", "CF-Mitigated", "Content-Type"):
@@ -58,5 +61,5 @@ jobs:
                   except (ValueError, AttributeError):
                       pass
           except (URLError, TimeoutError):
-              raise SystemExit("Network error while performing read-only probe.")
+              raise SystemExit("Network error while performing draft POST.")
           PY
