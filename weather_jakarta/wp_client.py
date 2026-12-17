@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,8 +25,10 @@ class WPClient:
             "Authorization": self.auth,
             "Accept": "application/json",
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "DatalokaEditorialPublisher/1.0",
         })
+        req.add_unredirected_header(
+            "User-Agent", os.getenv("BOT_UA", "").strip() or "DatalokaEditorialPublisher/1.0"
+        )
         try:
             with urllib.request.urlopen(req, timeout=35) as r:
                 return json.loads(r.read(2_000_000).decode("utf-8"))
