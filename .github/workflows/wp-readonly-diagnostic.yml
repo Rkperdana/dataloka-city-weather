@@ -1,0 +1,57 @@
+name: Diagnostic | WordPress read only
+on:
+  push:
+    branches: [diagnosis/wp-readonly-20261217]
+    paths: ['.github/workflows/wp-readonly-diagnostic.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.event.head_commit.message == 'Run one read-only WordPress diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check WordPress identity without publishing
+        env:
+          WP_USER: ${{ secrets.DATALOKA_WP_USERNAME }}
+          WP_PASSWORD: ${{ secrets.DATALOKA_WP_APP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError, URLError
+          u, p = os.getenv("WP_USER"), os.getenv("WP_PASSWORD")
+          if not u or not p:
+              raise SystemExit("Required WordPress Actions credentials are not available.")
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, url):
+                  return None
+          basic = base64.b64encode((u + ":" + p).encode()).decode()
+          req = Request(
+              "https://dataloka.id/wp-json/wp/v2/users/me?context=edit&_fields=id%2Ccapabilities",
+              method="GET",
+              headers={"Authorization": "Basic " + basic, "Accept": "application/json",
+                       "Content-Type": "application/json; charset=utf-8",
+                       "User-Agent": "DatalokaEditorialPublisher/1.0"},
+          )
+          try:
+              with build_opener(NoRedirect).open(req, timeout=20) as response:
+                  record = json.loads(response.read(32768))
+                  print("http=" + str(response.status))
+                  print("identified=" + str(isinstance(record.get("id"), int)).lower())
+                  print("can_publish=" + str(record.get("capabilities", {}).get("publish_posts") is True).lower())
+          except HTTPError as e:
+              print("http=" + str(e.code))
+              for h in ("CF-Ray", "CF-Mitigated", "Content-Type"):
+                  v = e.headers.get(h, "")
+                  if re.fullmatch(r"[A-Za-z0-9_./;= -]{1,100}", v):
+                      print(h + "=" + v)
+              if "application/json" in e.headers.get("Content-Type", ""):
+                  try:
+                      err = json.loads(e.read(8192)).get("code", "")
+                      if isinstance(err, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,80}", err):
+                          print("wp_error_code=" + err)
+                  except (ValueError, AttributeError):
+                      pass
+          except (URLError, TimeoutError):
+              raise SystemExit("Network error while performing read-only probe.")
+          PY
